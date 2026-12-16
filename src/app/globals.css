@@ -1,0 +1,22 @@
+@import "tailwindcss";
+
+/* Identidad visual TEAM MENDEZ: tema oscuro predominante. */
+:root {
+  --tm-negro: #080808;
+  --tm-verde: #a6ff00;
+  --tm-blanco: #ffffff;
+}
+
+@theme inline {
+  --color-negro: var(--tm-negro);
+  --color-verde: var(--tm-verde);
+  --color-blanco: var(--tm-blanco);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background: var(--tm-negro);
+  color: var(--tm-blanco);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+}
