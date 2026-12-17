@@ -1,0 +1,43 @@
+name: Base de datos de pruebas
+
+# Aplica las migraciones al proyecto de Supabase de PRUEBAS y, si se pide,
+# carga los alumnos ficticios. Se ejecuta a mano desde la pestaña Actions.
+# Los secretos los guarda el dueño del repositorio en Settings > Secrets.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sembrar:
+        description: "Cargar alumnos ficticios (solo si la base está vacía)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  migrar:
+    runs-on: ubuntu-latest
+    environment: pruebas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Aplicar migraciones
+        run: npx supabase db push --remote="$SUPABASE_DB_URL" --yes
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      - name: Cargar datos ficticios
+        if: ${{ inputs.sembrar }}
+        run: node scripts/sembrar.ts
+        env:
+          SEMBRAR_REMOTO: "si"
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_CLAVE: ${{ secrets.ADMIN_CLAVE }}
+          CLAVE_ALUMNOS_DEMO: ${{ secrets.CLAVE_ALUMNOS_DEMO }}
