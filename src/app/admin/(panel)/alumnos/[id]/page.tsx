@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Avatar, InsigniaEstado } from "@/components/estado";
@@ -5,6 +6,7 @@ import { Tarjeta } from "@/components/ui";
 import { exigirAdmin } from "@/lib/auth";
 import { edadEn, enlaceWhatsApp, formatoBs, PLANES, type Estado, type Plan } from "@/lib/etiquetas";
 import { diaCalendarioLaPaz, formatearFecha, formatearHora, isoAFechaVisible } from "@/lib/fechas";
+import { ESTADOS_RUTINA, type EstadoRutina } from "@/lib/rutinas/modelo";
 import { GenerarInvitacion } from "./invitar";
 
 function Dato({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
@@ -22,6 +24,8 @@ const TABLAS: Record<string, string> = {
   precios_alumno: "Precio",
   periodos_mensualidad: "Mensualidad",
   invitaciones: "Invitación",
+  pagos: "Pago",
+  horario_versiones: "Horario",
 };
 
 export default async function FichaAlumno({ params }: { params: Promise<{ id: string }> }) {
@@ -32,10 +36,11 @@ export default async function FichaAlumno({ params }: { params: Promise<{ id: st
   const { data: a } = await supabase.from("v_alumnos_admin").select("*").eq("id", id).maybeSingle();
   if (!a) notFound();
 
-  const [{ data: precio }, { data: invitaciones }, { data: periodos }] = await Promise.all([
+  const [{ data: precio }, { data: invitaciones }, { data: periodos }, { data: rutinas }] = await Promise.all([
     supabase.from("precios_alumno").select("precio_mensual_bs, vigente_desde").eq("alumno_id", id).order("vigente_desde", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("invitaciones").select("id, expira_en, usada_en, revocada_en, creada_en").eq("alumno_id", id).order("creada_en", { ascending: false }).limit(1),
     supabase.from("periodos_mensualidad").select("id").eq("alumno_id", id),
+    supabase.from("rutinas").select("id, nombre, estado, cambios_sin_publicar").eq("alumno_id", id).order("actualizado_en", { ascending: false }),
   ]);
   const ids = [id, ...(invitaciones ?? []).map((i) => i.id), ...(periodos ?? []).map((p) => p.id)];
   const { data: historial } = await supabase
@@ -96,6 +101,29 @@ export default async function FichaAlumno({ params }: { params: Promise<{ id: st
             {a.fecha_inicio ? `${isoAFechaVisible(a.fecha_inicio)} al ${isoAFechaVisible(a.fecha_vencimiento)}` : "—"}
           </Dato>
         </dl>
+      </Tarjeta>
+
+      <Tarjeta>
+        <div className="mb-2 flex items-center justify-between">
+          <h2 className="font-semibold">Rutinas</h2>
+          <Link href={`/admin/rutinas/nueva?alumno=${a.id}`} className="text-sm text-verde">+ Crear rutina</Link>
+        </div>
+        {rutinas?.length ? (
+          <ul className="flex flex-col divide-y divide-white/10 text-sm">
+            {rutinas.map((r) => (
+              <li key={r.id}>
+                <Link href={`/admin/rutinas/${r.id}`} className="flex justify-between gap-3 py-2">
+                  <span>{r.nombre}</span>
+                  <span className="text-white/50">
+                    {ESTADOS_RUTINA[r.estado as EstadoRutina].texto}{r.estado === "publicada" && r.cambios_sin_publicar ? " · cambios sin publicar" : ""}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-white/50">Sin rutinas todavía.</p>
+        )}
       </Tarjeta>
 
       <Tarjeta>

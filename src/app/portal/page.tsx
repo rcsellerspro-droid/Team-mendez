@@ -23,9 +23,17 @@ export default async function InicioPortal() {
       </div>
       <Tarjeta>
         <h2 className="mb-3 font-semibold">Accesos rápidos</h2>
-        <Link href="/portal/perfil" className="block rounded-xl border border-white/15 px-4 py-3 text-sm hover:border-verde">
-          Mi perfil
-        </Link>
+        <div className="flex flex-col gap-2">
+          {[
+            ["/portal/rutina", "Mi rutina"],
+            ["/portal/horario", "Mi horario"],
+            ["/portal/perfil", "Mi perfil"],
+          ].map(([href, texto]) => (
+            <Link key={href} href={href} className="block rounded-xl border border-white/15 px-4 py-3 text-sm hover:border-verde">
+              {texto}
+            </Link>
+          ))}
+        </div>
       </Tarjeta>
     </div>
   );
