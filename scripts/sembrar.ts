@@ -1,8 +1,11 @@
 /**
- * Carga datos FICTICIOS en el entorno local de desarrollo.
- * Nunca ejecutar contra producción: se niega si la URL no es local.
+ * Carga datos FICTICIOS para desarrollo y pruebas.
  *
- * Uso: npm run sembrar
+ * - Local (npm run sembrar): crea también el administrador con 2FA ya configurado.
+ * - Entorno de pruebas remoto: solo con SEMBRAR_REMOTO=si. El administrador se crea
+ *   con ADMIN_EMAIL / ADMIN_CLAVE y configura su 2FA al entrar por primera vez.
+ *
+ * Nunca ejecutar contra un proyecto con alumnos reales.
  */
 import { createClient } from "@supabase/supabase-js";
 import * as OTPAuth from "otpauth";
@@ -11,14 +14,20 @@ import { mkdirSync, writeFileSync } from "node:fs";
 const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const SERVICIO = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
-if (!/^http:\/\/(127\.0\.0\.1|localhost)/.test(URL_SB)) {
-  throw new Error("Este script solo se ejecuta contra Supabase local.");
+const LOCAL = /^http:\/\/(127\.0\.0\.1|localhost)/.test(URL_SB);
+if (!LOCAL && process.env.SEMBRAR_REMOTO !== "si") {
+  throw new Error("Contra un proyecto remoto se exige SEMBRAR_REMOTO=si (solo entornos de prueba).");
 }
 
 const srv = createClient(URL_SB, SERVICIO, { auth: { persistSession: false } });
 
-export const ADMIN = { email: "entrenador@teammendez.test", password: "Desarrollo2026!" };
-const CLAVE_ALUMNOS = "Alumno2026!x";
+const ADMIN = LOCAL
+  ? { email: "entrenador@teammendez.test", password: "Desarrollo2026!" }
+  : { email: process.env.ADMIN_EMAIL ?? "", password: process.env.ADMIN_CLAVE ?? "" };
+const CLAVE_ALUMNOS = LOCAL ? "Alumno2026!x" : (process.env.CLAVE_ALUMNOS_DEMO ?? "");
+if (!ADMIN.email || ADMIN.password.length < 10 || CLAVE_ALUMNOS.length < 10) {
+  throw new Error("Faltan ADMIN_EMAIL, ADMIN_CLAVE o CLAVE_ALUMNOS_DEMO (mínimo 10 caracteres).");
+}
 
 function dia(desplazamiento: number): string {
   const hoy = new Date(new Date().toLocaleString("en-US", { timeZone: "America/La_Paz" }));
@@ -42,12 +51,7 @@ const POLITICA = `BORRADOR PENDIENTE DE REVISIÓN LEGAL. No publicar con alumnos
 6. Tus derechos. Puedes pedir acceso, corrección o eliminación de tus datos a tu entrenador.
 7. Conservación. Conservamos tu historial mientras exista la relación y lo que exija la ley.`;
 
-async function main() {
-  await srv.from("versiones_consentimiento").insert({ version: "0.1-borrador", contenido: POLITICA });
-
-  // Administrador con 2FA (TOTP) ya configurado.
-  const adminId = await crearUsuario(ADMIN.email, ADMIN.password);
-  await srv.from("perfiles").insert({ id: adminId, rol: "admin" });
+async function configurarTotpLocal() {
   const cli = createClient(URL_SB, ANON, { auth: { persistSession: false } });
   await cli.auth.signInWithPassword(ADMIN);
   const { data: alta, error: e2 } = await cli.auth.mfa.enroll({ factorType: "totp", friendlyName: "semilla" });
@@ -57,6 +61,19 @@ async function main() {
   if (e3) throw e3;
   mkdirSync(".local", { recursive: true });
   writeFileSync(".local/admin-totp.txt", alta.totp.secret);
+}
+
+async function main() {
+  const { count } = await srv.from("alumnos").select("id", { count: "exact", head: true });
+  if ((count ?? 0) > 0) {
+    console.log("La base ya tiene alumnos: no se vuelve a sembrar.");
+    return;
+  }
+  await srv.from("versiones_consentimiento").insert({ version: "0.1-borrador", contenido: POLITICA });
+
+  const adminId = await crearUsuario(ADMIN.email, ADMIN.password);
+  await srv.from("perfiles").insert({ id: adminId, rol: "admin" });
+  if (LOCAL) await configurarTotpLocal();
 
   const { data: version } = await srv.from("versiones_consentimiento").select("id").single();
 
@@ -90,8 +107,8 @@ async function main() {
     }
   }
   console.log("Datos ficticios cargados.");
-  console.log(`Admin: ${ADMIN.email} / ${ADMIN.password} (TOTP en .local/admin-totp.txt)`);
-  console.log(`Alumnos con cuenta: alumna1@ / alumno2@teammendez.test, clave ${CLAVE_ALUMNOS}`);
+  console.log(`Admin: ${ADMIN.email}${LOCAL ? " (TOTP en .local/admin-totp.txt)" : " (configura el 2FA al entrar)"}`);
+  console.log("Alumnos con cuenta: alumna1@teammendez.test y alumno2@teammendez.test");
 }
 
 main().catch((e) => {
