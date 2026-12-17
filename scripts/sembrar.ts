@@ -66,7 +66,8 @@ async function configurarTotpLocal() {
 async function main() {
   const { count } = await srv.from("alumnos").select("id", { count: "exact", head: true });
   if ((count ?? 0) > 0) {
-    console.log("La base ya tiene alumnos: no se vuelve a sembrar.");
+    console.log("La base ya tiene alumnos: solo se completan horarios y pagos que falten.");
+    await complementar();
     return;
   }
   await srv.from("versiones_consentimiento").insert({ version: "0.1-borrador", contenido: POLITICA });
@@ -106,9 +107,57 @@ async function main() {
       await srv.from("consentimientos").insert({ usuario_id: uid, version_id: version!.id });
     }
   }
+  await complementar();
   console.log("Datos ficticios cargados.");
   console.log(`Admin: ${ADMIN.email}${LOCAL ? " (TOTP en .local/admin-totp.txt)" : " (configura el 2FA al entrar)"}`);
   console.log("Alumnos con cuenta: alumna1@teammendez.test y alumno2@teammendez.test");
+}
+
+// Horarios y pagos ficticios (módulos 1.3–1.5). Idempotente: solo agrega lo que falta.
+const HORAS: Record<string, string> = {
+  Valeria: "06:00", Diego: "07:00", Camila: "18:30", "Andrés": "14:40", "Lucía": "06:00", Javier: "19:00",
+};
+// Quién ya pagó su período actual (Diego y Lucía quedan pendientes al vencer).
+const PAGADOS: Record<string, "qr" | "efectivo" | "transferencia"> = {
+  Valeria: "qr", "Andrés": "efectivo", Javier: "transferencia",
+};
+
+async function complementar() {
+  const { data: alumnos, error } = await srv.from("alumnos").select("id, nombres, plan, creado_en");
+  if (error) throw error;
+  for (const a of alumnos ?? []) {
+    const { count } = await srv.from("horario_versiones").select("id", { count: "exact", head: true }).eq("alumno_id", a.id);
+    if (!count && HORAS[a.nombres]) {
+      const dias = a.plan === "LUN_VIE" ? [1, 2, 3, 4, 5] : [1, 3, 5];
+      const { data: v, error: ev } = await srv
+        .from("horario_versiones")
+        .insert({ alumno_id: a.id, plan: a.plan, vigente_desde: dia(-90) })
+        .select("id")
+        .single();
+      if (ev) throw ev;
+      const { error: eb } = await srv.from("horario_bloques").insert(
+        dias.map((d) => ({ version_id: v.id, dia_semana: d, hora_inicio: HORAS[a.nombres], duracion_min: 60 })),
+      );
+      if (eb) throw eb;
+    }
+    const metodo = PAGADOS[a.nombres];
+    if (metodo) {
+      const { data: periodos } = await srv
+        .from("periodos_mensualidad")
+        .select("id, precio_bs, fecha_inicio")
+        .eq("alumno_id", a.id);
+      for (const p of periodos ?? []) {
+        const { count: pagos } = await srv.from("pagos").select("id", { count: "exact", head: true }).eq("periodo_id", p.id);
+        if (!pagos) {
+          const { error: ep } = await srv.from("pagos").insert({
+            periodo_id: p.id, alumno_id: a.id, monto_bs: p.precio_bs, metodo,
+            fecha_pago: p.fecha_inicio <= dia(0) ? p.fecha_inicio : dia(0), notas: "Pago ficticio",
+          });
+          if (ep) throw ep;
+        }
+      }
+    }
+  }
 }
 
 main().catch((e) => {

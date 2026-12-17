@@ -3,20 +3,8 @@
  * (npm run db:reset). Atacan la API directamente, sin pasar por la interfaz.
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import * as OTPAuth from "otpauth";
-import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-
-const URL_SB = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
-const ANON = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const local = /^http:\/\/(127\.0\.0\.1|localhost)/.test(URL_SB);
-
-async function entrar(email: string, password: string) {
-  const c = createClient(URL_SB, ANON, { auth: { persistSession: false } });
-  const { error } = await c.auth.signInWithPassword({ email, password });
-  if (error) throw error;
-  return c;
-}
+import { ANON, URL_SB, entrar, entrarAdminVerificado, local } from "./ayuda";
 
 describe.skipIf(!local)("privacidad entre alumnos y del administrador", () => {
   let a: SupabaseClient;
@@ -30,12 +18,7 @@ describe.skipIf(!local)("privacidad entre alumnos y del administrador", () => {
     a = await entrar("alumna1@teammendez.test", "Alumno2026!x");
     b = await entrar("alumno2@teammendez.test", "Alumno2026!x");
     adminSin2fa = await entrar("entrenador@teammendez.test", "Desarrollo2026!");
-    admin = await entrar("entrenador@teammendez.test", "Desarrollo2026!");
-    const secreto = readFileSync(".local/admin-totp.txt", "utf8").trim();
-    const { data: f } = await admin.auth.mfa.listFactors();
-    const code = new OTPAuth.TOTP({ secret: OTPAuth.Secret.fromBase32(secreto) }).generate();
-    const { error } = await admin.auth.mfa.challengeAndVerify({ factorId: f!.totp[0].id, code });
-    if (error) throw error;
+    admin = await entrarAdminVerificado();
     const { data: todos } = await admin.from("alumnos").select("id, email");
     idA = todos!.find((x) => x.email === "alumna1@teammendez.test")!.id;
     idB = todos!.find((x) => x.email === "alumno2@teammendez.test")!.id;

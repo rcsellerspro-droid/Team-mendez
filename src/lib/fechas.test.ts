@@ -28,3 +28,24 @@ describe("fechas en America/La_Paz", () => {
     expect(() => isoAFechaVisible("04/02/2027")).toThrow();
   });
 });
+
+import { diaSemanaIso, lunesDeLaSemana, sumarDias, vencimientoSugerido } from "./fechas";
+
+describe("cálculos de calendario", () => {
+  it("ejemplo del documento: 31/01 + 4 días = 04/02", () => {
+    expect(sumarDias("2026-01-31", 4)).toBe("2026-02-04");
+  });
+  it("vencimiento sugerido: un mes menos un día", () => {
+    expect(vencimientoSugerido("2026-01-01")).toBe("2026-01-31");
+    expect(vencimientoSugerido("2026-01-15")).toBe("2026-02-14");
+    expect(vencimientoSugerido("2026-12-20")).toBe("2027-01-19");
+    expect(vencimientoSugerido("2026-01-31")).toBe("2026-02-28");
+    expect(vencimientoSugerido("2028-01-31")).toBe("2028-02-29");
+  });
+  it("semana de lunes a domingo", () => {
+    expect(lunesDeLaSemana("2026-12-17")).toBe("2026-12-14");
+    expect(lunesDeLaSemana("2026-12-20")).toBe("2026-12-14");
+    expect(lunesDeLaSemana("2026-12-14")).toBe("2026-12-14");
+    expect(diaSemanaIso("2026-12-20")).toBe(7);
+  });
+});
